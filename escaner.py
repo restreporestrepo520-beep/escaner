@@ -10,16 +10,18 @@ def enviar(texto):
     urllib.request.urlopen(req)
 
 def velas(simbolo):
-    url = "https://data-api.binance.vision/api/v3/klines?symbol=" + simbolo + "&interval=15m&limit=100"
+    url = "https://data-api.binance.vision/api/v3/klines?symbol=" + simbolo + "&interval=5m&limit=100"
     with urllib.request.urlopen(url) as r:
         return [float(v[4]) for v in json.load(r)]
 
-def ema(precios, n):
+def ema_serie(precios, n):
     k = 2 / (n + 1)
     e = precios[0]
+    serie = [e]
     for p in precios[1:]:
         e = p * k + e * (1 - k)
-    return e
+        serie.append(e)
+    return serie
 
 def rsi(precios, n=14):
     sub = 0
@@ -34,18 +36,35 @@ def rsi(precios, n=14):
         return 100
     return 100 - 100 / (1 + (sub / n) / (baj / n))
 
-for simbolo, nombre in [("BTCUSDT", "BTC"), ("PAXGUSDT", "ORO")]:
-    p = velas(simbolo)
-    precio = p[-1]
-    e9 = ema(p, 9)
-    e21 = ema(p, 21)
-    r = rsi(p)
-    if e9 > e21 and r < 70:
-        senal = "COMPRA"
-    elif e9 < e21 and r > 30:
-        senal = "VENTA"
-    else:
-        continue
-    enviar(senal + " " + nombre + "\nPrecio: " + str(precio) + "\nEMA9: " + str(round(e9, 2)) + "\nEMA21: " + str(round(e21, 2)) + "\nRSI: " + str(round(r, 1)))
+p = velas("BTCUSDT")
+precio = p[-1]
+precio_ant = p[-2]
+
+e9_serie = ema_serie(p, 9)
+e50_serie = ema_serie(p, 50)
+e9 = e9_serie[-1]
+e9_ant = e9_serie[-2]
+e50 = e50_serie[-1]
+r = rsi(p)
+
+senal = None
+
+# COMPRA en retroceso: tendencia alcista, toco la EMA9 y volvio arriba
+if e9 > e50 and precio_ant <= e9_ant * 1.0005 and precio > e9 and 45 < r < 65:
+    senal = "🟢 COMPRA RETROCESO 20 MIN"
+
+# VENTA en retroceso: tendencia bajista, toco la EMA9 y volvio abajo
+elif e9 < e50 and precio_ant >= e9_ant * 0.9995 and precio < e9 and 35 < r < 55:
+    senal = "🔴 VENTA RETROCESO 20 MIN"
+
+if senal:
+    enviar(senal + "\nCRYPTO IDX (proxy BTC)" +
+           "\nPrecio: " + str(precio) +
+           "\nEMA9: " + str(round(e9, 2)) +
+           "\nEMA50: " + str(round(e50, 2)) +
+           "\nRSI: " + str(round(r, 1)) +
+           "\nEntrada: de una, 20 minutos")
+else:
+    print("Sin retroceso, no se envia nada")
 
 print("Escaneo terminado")
