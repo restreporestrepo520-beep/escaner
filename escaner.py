@@ -10,7 +10,7 @@ def enviar(texto):
     urllib.request.urlopen(req)
 
 def velas(simbolo):
-    url = f"https://api.binance.com/api/v3/klines?symbol={simbolo}&interval=15m&limit=100"
+    url = f"https://data-api.binance.vision/api/v3/klines?symbol={simbolo}&interval=15m&limit=100"
     with urllib.request.urlopen(url) as r:
         return [float(v[4]) for v in json.load(r)]
 
@@ -30,15 +30,4 @@ def rsi(precios, n=14):
     if baj == 0: return 100
     return 100 - 100 / (1 + (sub/n) / (baj/n))
 
-for simbolo, nombre in [("BTCUSDT", "BTC"), ("PAXGUSDT", "ORO")]:
-    p = velas(simbolo)
-    precio, e9, e21, r = p[-1], ema(p, 9), ema(p, 21), rsi(p)
-    if e9 > e21 and r < 70:
-        senal = "🟢 COMPRA"
-    elif e9 < e21 and r > 30:
-        senal = "🔴 VENTA"
-    else:
-        continue
-    enviar(f"{senal} {nombre}\nPrecio: {precio}\nEMA9: {e9:.2f}\nEMA21: {e21:.2f}\nRSI: {r:.1f}")
-
-print("Escaneo terminado")
+for simbolo
