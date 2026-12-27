@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escáner EMA + RSI + Fractal</title>
+<style>
+body{background:#0b0e14;color:#fff;font-family:Arial;margin:0;padding:16px}
+h1{font-size:22px;text-align:center}
+.card{background:#151a24;border-radius:16px;padding:16px;margin:14px 0}
+.buy{border:2px solid #00c853}.sell{border:2px solid #ff1744}
+.big{font-size:20px;font-weight:bold}
+small{color:#9aa4b2}
+</style>
+</head>
+<body>
+<h1>📡 Escáner 20 MIN</h1>
+<div id="app">Cargando...</div>
+<small>Se actualiza cada 30 segundos · Temporalidad 5m</small>
+<script>
+const assets=[
+ {name:"🪙 ORO (proxy PAXG)",symbol:"PAXGUSDT"},
+ {name:"₿ CRYPTO IDX (proxy BTC)",symbol:"BTCUSDT"}
+];
+function ema(data,p){let k=2/(p+1),e=data[0];return data.map(v=>e=v*k+e*(1-k));}
+function rsi(data,p=14){let g=0,l=0;for(let i=data.length-p;i<data.length;i++){let d=data[i]-data[i-1];d>0?g+=d:l-=d;}return l==0?100:100-100/(1+g/l);}
+async function scan(a){
+ const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${a.symbol}&interval=5m&limit=120`);
+ const k=await r.json();
+ const closes=k.map(x=>+x[4]),highs=k.map(x=>+x[2]),lows=k.map(x=>+x[3]);
+ const e9=ema(closes,9).at(-1),e50=ema(closes,50).at(-1),price=closes.at(-1),rs=rsi(closes);
+ let fUp=null,fDown=null;
+ for(let i=highs.length-3;i>=2;i--){
+   if(!fUp&&highs[i]>highs[i-1]&&highs[i]>highs[i-2]&&highs[i]>highs[i+1]&&highs[i]>highs[i+2])fUp=highs[i];
+   if(!fDown&&lows[i]<lows[i-1]&&lows[i]<lows[i-2]&&lows[i]<lows[i+1]&&lows[i]<lows[i+2])fDown=lows[i];
+   if(fUp&&fDown)break;
+ }
+ const up=e9>e50;
+ let signal="⏳ ESPERANDO",cls="";
+ if(up&&price>fUp&&rs>50&&rs<80){signal="✅ ENTRADA VÁLIDA COMPRA 20 MIN";cls="buy";}
+ else if(!up&&price<fDown&&rs<50&&rs>20){signal="✅ ENTRADA VÁLIDA VENTA 20 MIN";cls="sell";}
+ else if(up)signal="⏳ Alcista, esperando ruptura de fractal";
+ else signal="⏳ Bajista, esperando ruptura de fractal";
+ return `<div class="card ${cls}"><div class="big">${a.name}</div>
+ <p>Precio: <b>${price.toFixed(2)}</b></p>
+ <p>Tendencia: <b>${up?"📈 ALCISTA":"📉 BAJISTA"}</b></p>
+ <p>EMA 9: ${e9.toFixed(2)} · EMA 50: ${e50.toFixed(2)}</p>
+ <p>RSI: <b>${rs.toFixed(1)}</b></p>
+ <p>Fractal arriba: ${fUp?.toFixed(2)} · Fractal abajo: ${fDown?.toFixed(2)}</p>
+ <p class="big">${signal}</p></div>`;
+}
+async function run(){
+ try{document.getElementById("app").innerHTML=(await Promise.all(assets.map(scan))).join("");}
+ catch(e){document.getElementById("app").innerHTML="Error cargando datos, reintentando...";}
+}
+run();setInterval(run,30000);
+</script>
+</body>
+</html>
