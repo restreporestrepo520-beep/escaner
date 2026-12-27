@@ -12,7 +12,11 @@ def enviar(texto):
 def velas(simbolo):
     url = "https://data-api.binance.vision/api/v3/klines?symbol=" + simbolo + "&interval=5m&limit=100"
     with urllib.request.urlopen(url) as r:
-        return [float(v[4]) for v in json.load(r)]
+        datos = json.load(r)
+    cierres = [float(v[4]) for v in datos]
+    maximos = [float(v[2]) for v in datos]
+    minimos = [float(v[3]) for v in datos]
+    return cierres, maximos, minimos
 
 def ema_serie(precios, n):
     k = 2 / (n + 1)
@@ -36,35 +40,44 @@ def rsi(precios, n=14):
         return 100
     return 100 - 100 / (1 + (sub / n) / (baj / n))
 
-p = velas("BTCUSDT")
+p, maximos, minimos = velas("BTCUSDT")
 precio = p[-1]
 precio_ant = p[-2]
 
-e9_serie = ema_serie(p, 9)
-e50_serie = ema_serie(p, 50)
-e9 = e9_serie[-1]
-e9_ant = e9_serie[-2]
-e50 = e50_serie[-1]
+e9 = ema_serie(p, 9)[-1]
+e50 = ema_serie(p, 50)[-1]
 r = rsi(p)
 
+# Zona de las ultimas 30 velas, sin contar las 2 ultimas
+resistencia = max(maximos[-32:-2])
+soporte = min(minimos[-32:-2])
+
+# Margen de la zona: 0.07%
+tol = 0.0007
+
 senal = None
+zona = None
 
-# COMPRA en retroceso: tendencia alcista, toco la EMA9 y volvio arriba
-if e9 > e50 and precio_ant <= e9_ant * 1.0005 and precio > e9 and 45 < r < 65:
-    senal = "🟢 COMPRA RETROCESO 20 MIN"
+# VENTA: toco resistencia y se devolvio pa abajo
+if precio_ant >= resistencia * (1 - tol) and precio < resistencia * (1 - tol) and precio < precio_ant and r > 50:
+    senal = "🔴 VENTA RECHAZO RESISTENCIA 20 MIN"
+    zona = resistencia
 
-# VENTA en retroceso: tendencia bajista, toco la EMA9 y volvio abajo
-elif e9 < e50 and precio_ant >= e9_ant * 0.9995 and precio < e9 and 35 < r < 55:
-    senal = "🔴 VENTA RETROCESO 20 MIN"
+# COMPRA: toco soporte y se devolvio pa arriba
+elif precio_ant <= soporte * (1 + tol) and precio > soporte * (1 + tol) and precio > precio_ant and r < 50:
+    senal = "🟢 COMPRA RECHAZO SOPORTE 20 MIN"
+    zona = soporte
 
 if senal:
     enviar(senal + "\nCRYPTO IDX (proxy BTC)" +
            "\nPrecio: " + str(precio) +
+           "\nZona: " + str(round(zona, 2)) +
            "\nEMA9: " + str(round(e9, 2)) +
            "\nEMA50: " + str(round(e50, 2)) +
            "\nRSI: " + str(round(r, 1)) +
            "\nEntrada: de una, 20 minutos")
 else:
-    print("Sin retroceso, no se envia nada")
+    print("Sin rechazo en zona, no se envia nada")
+    print("Precio:", precio, "Soporte:", soporte, "Resistencia:", resistencia, "RSI:", round(r, 1))
 
 print("Escaneo terminado")
