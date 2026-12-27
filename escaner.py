@@ -1,4 +1,4 @@
-import os, json, urllib.request
+import os, json, time, urllib.request
 
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT = os.environ["TELEGRAM_CHAT_ID"]
@@ -40,44 +40,51 @@ def rsi(precios, n=14):
         return 100
     return 100 - 100 / (1 + (sub / n) / (baj / n))
 
-p, maximos, minimos = velas("BTCUSDT")
-precio = p[-1]
-precio_ant = p[-2]
+def escanear(ultima_senal):
+    p, maximos, minimos = velas("BTCUSDT")
+    precio = p[-1]
+    precio_ant = p[-2]
 
-e9 = ema_serie(p, 9)[-1]
-e50 = ema_serie(p, 50)[-1]
-r = rsi(p)
+    e9 = ema_serie(p, 9)[-1]
+    e50 = ema_serie(p, 50)[-1]
+    r = rsi(p)
 
-# Zona de las ultimas 30 velas, sin contar las 2 ultimas
-resistencia = max(maximos[-32:-2])
-soporte = min(minimos[-32:-2])
+    resistencia = max(maximos[-32:-2])
+    soporte = min(minimos[-32:-2])
+    tol = 0.0007
 
-# Margen de la zona: 0.07%
-tol = 0.0007
+    senal = None
+    zona = None
 
-senal = None
-zona = None
+    if precio_ant >= resistencia * (1 - tol) and precio < resistencia * (1 - tol) and precio < precio_ant and r > 50:
+        senal = "🔴 VENTA RECHAZO RESISTENCIA 20 MIN"
+        zona = resistencia
+    elif precio_ant <= soporte * (1 + tol) and precio > soporte * (1 + tol) and precio > precio_ant and r < 50:
+        senal = "🟢 COMPRA RECHAZO SOPORTE 20 MIN"
+        zona = soporte
 
-# VENTA: toco resistencia y se devolvio pa abajo
-if precio_ant >= resistencia * (1 - tol) and precio < resistencia * (1 - tol) and precio < precio_ant and r > 50:
-    senal = "🔴 VENTA RECHAZO RESISTENCIA 20 MIN"
-    zona = resistencia
+    print("Precio:", precio, "Soporte:", soporte, "Resistencia:", resistencia, "RSI:", round(r, 1), flush=True)
 
-# COMPRA: toco soporte y se devolvio pa arriba
-elif precio_ant <= soporte * (1 + tol) and precio > soporte * (1 + tol) and precio > precio_ant and r < 50:
-    senal = "🟢 COMPRA RECHAZO SOPORTE 20 MIN"
-    zona = soporte
+    if senal and senal != ultima_senal:
+        enviar(senal + "\nCRYPTO IDX (proxy BTC)" +
+               "\nPrecio: " + str(precio) +
+               "\nZona: " + str(round(zona, 2)) +
+               "\nEMA9: " + str(round(e9, 2)) +
+               "\nEMA50: " + str(round(e50, 2)) +
+               "\nRSI: " + str(round(r, 1)) +
+               "\nEntrada: de una, 20 minutos")
+        return senal
 
-if senal:
-    enviar(senal + "\nCRYPTO IDX (proxy BTC)" +
-           "\nPrecio: " + str(precio) +
-           "\nZona: " + str(round(zona, 2)) +
-           "\nEMA9: " + str(round(e9, 2)) +
-           "\nEMA50: " + str(round(e50, 2)) +
-           "\nRSI: " + str(round(r, 1)) +
-           "\nEntrada: de una, 20 minutos")
-else:
-    print("Sin rechazo en zona, no se envia nada")
-    print("Precio:", precio, "Soporte:", soporte, "Resistencia:", resistencia, "RSI:", round(r, 1))
+    return ultima_senal if senal else None
+
+# Escanea cada 30 segundos durante casi 5 minutos
+inicio = time.time()
+ultima = None
+while time.time() - inicio < 290:
+    try:
+        ultima = escanear(ultima)
+    except Exception as e:
+        print("Error:", e, flush=True)
+    time.sleep(30)
 
 print("Escaneo terminado")
